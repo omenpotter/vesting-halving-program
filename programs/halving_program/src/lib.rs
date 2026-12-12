@@ -86,7 +86,7 @@ pub mod halving_program {
             ),
             vesting.period_supply,
         )?;
-        vesting.total_claimed += vesting.period_supply;
+        vesting.total_claimed = vesting.total_claimed.checked_add(vesting.period_supply).ok_or(VestingHalvingError::Overflow)?;
         vesting.current_period += 1;
         vesting.period_supply = vesting.period_supply / 2;
         vesting.claimed_this_period = false;
@@ -104,7 +104,7 @@ pub mod halving_program {
 pub struct InitializeVestingHalving<'info> {
     /// Vesting PDA — pre-allocated by frontend via SystemProgram::createAccount
     #[account(
-        init_if_needed,
+        init, // was init_if_needed: re-initialization of an existing vesting must be impossible
         payer = payer,
         space = 8 + 32 + 32 + 8 + 4 + 8 + 1 + 8 + 8 + 8 + 1 + 1,
         seeds = [b"vesting_halving", token_mint.key().as_ref()],
@@ -137,9 +137,14 @@ pub struct FundVault<'info> {
         bump = vesting_halving.bump,
     )]
     pub vesting_halving: Account<'info, VestingHalvingConfig>,
-    #[account(mut)]
+    #[account(mut, address = vesting_halving.token_mint)]
     pub token_mint: Account<'info, Mint>,
-    #[account(mut)]
+    /// Must be the canonical vault ATA of the vesting PDA — never a caller-chosen account.
+    #[account(
+        mut,
+        associated_token::mint = token_mint,
+        associated_token::authority = vesting_halving,
+    )]
     pub vault_token_account: Account<'info, TokenAccount>,
     pub token_program: Program<'info, Token>,
 }
@@ -155,9 +160,13 @@ pub struct ClaimVestingPeriod<'info> {
     )]
     pub vesting_halving: Account<'info, VestingHalvingConfig>,
     pub token_mint: Account<'info, Mint>,
-    #[account(mut)]
+    #[account(
+        mut,
+        associated_token::mint = token_mint,
+        associated_token::authority = vesting_halving,
+    )]
     pub vault_token_account: Account<'info, TokenAccount>,
-    #[account(mut)]
+    #[account(mut, token::mint = token_mint, token::authority = beneficiary)]
     pub beneficiary_token_account: Account<'info, TokenAccount>,
     pub beneficiary: Signer<'info>,
     pub token_program: Program<'info, Token>,

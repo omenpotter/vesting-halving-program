@@ -6,3 +6,6 @@ test-ledger/
 .yarn/
 *.log
 .env
+
+# Program keypairs
+*-keypair.json
